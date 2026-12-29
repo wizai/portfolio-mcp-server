@@ -14,10 +14,14 @@ const nodeHandler = toNodeHandler(mcpHandler);
 
 const validateHost = hostHeaderValidation([
   "portfolio-mcp-server-ocgw.onrender.com",
+  "127.0.0.1",
+  "localhost",
 ]);
 
 const validateOrigin = originValidation([
   "portfolio-mcp-server-ocgw.onrender.com",
+  "127.0.0.1",
+  "localhost",
 ]);
 
 const port = Number(process.env.PORT ?? 3000);

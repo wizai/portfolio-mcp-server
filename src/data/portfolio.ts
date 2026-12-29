@@ -84,10 +84,11 @@ async function fetchLlmsFull(): Promise<string> {
 /**
  * Extracts JSON-LD scripts from an HTML document.
  *
- * Invalid JSON-LD blocks are ignored after logging the parsing error.
+ * Throws an explicit error if a JSON-LD block cannot be parsed.
  *
  * @param html - Raw HTML document.
  * @returns An array containing the parsed JSON-LD objects.
+ * @throws If a JSON-LD block contains invalid JSON.
  */
 function extractJsonLd(html: string): unknown[] {
   const scriptRegex =
@@ -101,7 +102,10 @@ function extractJsonLd(html: string): unknown[] {
       const data: unknown = JSON.parse(match[1]);
       results.push(data);
     } catch (error) {
-      console.error("Failed to parse JSON-LD:", error);
+      const message =
+        error instanceof Error ? error.message : "Unknown parsing error";
+
+      throw new Error(`Invalid JSON-LD detected: ${message}`);
     }
   }
 

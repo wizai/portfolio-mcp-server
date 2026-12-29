@@ -9,6 +9,44 @@ import {
 } from "./data/portfolio.js";
 
 /**
+ * Executes an MCP tool operation and standardizes its error response.
+ *
+ * @param operation - Asynchronous operation executed by the tool.
+ * @returns The operation result or a standardized MCP error response.
+ */
+async function executeTool<T>(operation: () => Promise<T>): Promise<{
+  content: [{ type: "text"; text: string }];
+  isError?: boolean;
+}> {
+  try {
+    const result = await operation();
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(result, null, 2),
+        },
+      ],
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+
+    console.error("MCP tool execution failed:", message);
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Failed to execute tool: ${message}`,
+        },
+      ],
+      isError: true,
+    };
+  }
+}
+
+/**
  * Creates and configures the MCP server.
  *
  * Registers the tools that allow AI assistants to access
@@ -35,18 +73,7 @@ export function createServer(): McpServer {
         "Get the professional profile, including job title, description, technologies, work experience and education.",
       inputSchema: z.object({}),
     },
-    async () => {
-      const profile = await getProfile();
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(profile, null, 2),
-          },
-        ],
-      };
-    },
+    async () => executeTool(() => getProfile()),
   );
 
   /**
@@ -62,18 +89,7 @@ export function createServer(): McpServer {
         "List all projects from William Nisole's portfolio, including their names, descriptions, types and URLs.",
       inputSchema: z.object({}),
     },
-    async () => {
-      const projects = await getProjects();
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(projects, null, 2),
-          },
-        ],
-      };
-    },
+    async () => executeTool(() => getProjects()),
   );
 
   /**
@@ -97,31 +113,32 @@ export function createServer(): McpServer {
           .describe("Project name, for example Watchr"),
       }),
     },
-    async ({ technology, name }) => {
-      const projects = await getAllProjectDetails();
+    async ({ technology, name }) =>
+      executeTool(async () => {
+        const projects = await getAllProjectDetails();
 
-      const results = projects.filter((project) => {
-        const matchesTechnology =
-          !technology ||
-          project.technologies.some((item) =>
-            item.toLowerCase().includes(technology.toLowerCase()),
-          );
+        const results = projects.filter((project) => {
+          const matchesTechnology =
+            !technology ||
+            project.technologies.some((item) =>
+              item.toLowerCase().includes(technology.toLowerCase()),
+            );
 
-        const matchesName =
-          !name || project.name.toLowerCase().includes(name.toLowerCase());
+          const matchesName =
+            !name || project.name.toLowerCase().includes(name.toLowerCase());
 
-        return matchesTechnology && matchesName;
-      });
+          return matchesTechnology && matchesName;
+        });
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(results, null, 2),
-          },
-        ],
-      };
-    },
+        return {
+          count: results.length,
+          message:
+            results.length === 0
+              ? "No projects match the provided filters."
+              : "Projects found successfully.",
+          results,
+        };
+      }),
   );
 
   /**
@@ -142,33 +159,7 @@ export function createServer(): McpServer {
           .describe("The unique project slug, for example watchr"),
       }),
     },
-    async ({ slug }) => {
-      try {
-        const project = await getProject(slug);
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify(project, null, 2),
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text:
-                error instanceof Error
-                  ? error.message
-                  : "Failed to retrieve project details.",
-            },
-          ],
-          isError: true,
-        };
-      }
-    },
+    async ({ slug }) => executeTool(() => getProject(slug)),
   );
 
   return server;
