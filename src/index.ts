@@ -1,16 +1,41 @@
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { createServer as createHttpServer } from "node:http";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import {
+  hostHeaderValidation,
+  originValidation,
+  toNodeHandler,
+} from "@modelcontextprotocol/node";
+
 import { createServer } from "./server.js";
 
-async function main() {
-  const server = createServer();
-  const transport = new StdioServerTransport();
+const mcpHandler = createMcpHandler(createServer);
 
-  await server.connect(transport);
+const nodeHandler = toNodeHandler(mcpHandler);
 
-  console.error("Portfolio MCP server running on stdio");
-}
+const validateHost = hostHeaderValidation([
+  "portfolio-mcp-server-ocgw.onrender.com",
+]);
 
-main().catch((error) => {
-  console.error("Failed to start MCP server:", error);
-  process.exit(1);
+const validateOrigin = originValidation([
+  "portfolio-mcp-server-ocgw.onrender.com",
+]);
+
+const port = Number(process.env.PORT ?? 3000);
+
+const httpServer = createHttpServer((req, res) => {
+  if (req.url?.split("?")[0] !== "/mcp") {
+    res.writeHead(404);
+    res.end("Not Found");
+    return;
+  }
+
+  if (!validateHost(req, res) || !validateOrigin(req, res)) {
+    return;
+  }
+
+  void nodeHandler(req, res);
+});
+
+httpServer.listen(port, "0.0.0.0", () => {
+  console.error(`Portfolio MCP server running on port ${port}`);
 });
