@@ -1,93 +1,104 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
-import { getProjects } from "./data/projects.js";
 
-export function createServer() {
+import {
+  getProfile,
+  getProjects,
+  getProject,
+  getAllProjectDetails,
+} from "./data/portfolio.js";
+
+/**
+ * Creates and configures the MCP server.
+ *
+ * Registers the tools that allow AI assistants to access
+ * professional profile information and portfolio projects.
+ *
+ * @returns A configured MCP server instance.
+ */
+export function createServer(): McpServer {
   const server = new McpServer({
     name: "portfolio-mcp-server",
     version: "1.0.0",
   });
 
+  /**
+   * Returns the professional profile.
+   *
+   * Includes the job title, description, technologies,
+   * work experience and education.
+   */
   server.registerTool(
-    "list_projects",
+    "get_profile",
     {
       description:
-        "List all projects available in William Nisole's portfolio, including their names, categories, types, technologies and URLs.",
+        "Get the professional profile, including job title, description, technologies, work experience and education.",
       inputSchema: z.object({}),
     },
     async () => {
-      const projects = await getProjects();
-
-      const content: Array<{ type: "text"; text: string }> = [
-        {
-          type: "text",
-          text: JSON.stringify(projects, null, 2),
-        },
-      ];
-
-      return { content };
-    },
-  );
-
-  server.registerTool(
-    "get_project_details",
-    {
-      description:
-        "Get detailed information about a specific portfolio project using its slug.",
-      inputSchema: z.object({
-        slug: z.string().min(1).describe("The unique slug of the project"),
-      }),
-    },
-    async ({ slug }) => {
-      const projects = await getProjects();
-
-      const project = projects.find((item) => item.slug === slug);
-
-      if (!project) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `No project found with slug "${slug}".`,
-            },
-          ],
-          isError: true,
-        };
-      }
+      const profile = await getProfile();
 
       return {
         content: [
           {
             type: "text",
-            text: JSON.stringify(project, null, 2),
+            text: JSON.stringify(profile, null, 2),
           },
         ],
       };
     },
   );
 
+  /**
+   * Lists all portfolio projects.
+   *
+   * Returns the basic information available in the portfolio's
+   * JSON-LD structured data.
+   */
+  server.registerTool(
+    "list_projects",
+    {
+      description:
+        "List all projects from William Nisole's portfolio, including their names, descriptions, types and URLs.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const projects = await getProjects();
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(projects, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  /**
+   * Searches portfolio projects by technology or project name.
+   *
+   * Retrieves detailed project information before applying
+   * the requested filters.
+   */
   server.registerTool(
     "search_projects",
     {
-      description:
-        "Search portfolio projects by technology, category or project type.",
+      description: "Search portfolio projects by technology or project name.",
       inputSchema: z.object({
         technology: z
           .string()
           .optional()
           .describe("Technology used by the project, for example React"),
-        category: z
+        name: z
           .string()
           .optional()
-          .describe("Project category, for example Weather Application"),
-        type: z
-          .enum(["professional", "personal"])
-          .optional()
-          .describe("Project type"),
+          .describe("Project name, for example Watchr"),
       }),
     },
-    async ({ technology, category, type }) => {
-      const projects = await getProjects();
+    async ({ technology, name }) => {
+      const projects = await getAllProjectDetails();
 
       const results = projects.filter((project) => {
         const matchesTechnology =
@@ -96,23 +107,67 @@ export function createServer() {
             item.toLowerCase().includes(technology.toLowerCase()),
           );
 
-        const matchesCategory =
-          !category ||
-          project.category.toLowerCase().includes(category.toLowerCase());
+        const matchesName =
+          !name || project.name.toLowerCase().includes(name.toLowerCase());
 
-        const matchesType = !type || project.type === type;
-
-        return matchesTechnology && matchesCategory && matchesType;
+        return matchesTechnology && matchesName;
       });
 
-      const content: Array<{ type: "text"; text: string }> = [
-        {
-          type: "text",
-          text: JSON.stringify(results, null, 2),
-        },
-      ];
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(results, null, 2),
+          },
+        ],
+      };
+    },
+  );
 
-      return { content };
+  /**
+   * Returns detailed information about a specific project.
+   *
+   * The project is identified by its unique URL slug.
+   * Errors are returned as MCP tool errors when retrieval fails.
+   */
+  server.registerTool(
+    "get_project_details",
+    {
+      description:
+        "Get detailed information about a specific portfolio project using its slug.",
+      inputSchema: z.object({
+        slug: z
+          .string()
+          .regex(/^[a-z0-9-]+$/)
+          .describe("The unique project slug, for example watchr"),
+      }),
+    },
+    async ({ slug }) => {
+      try {
+        const project = await getProject(slug);
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(project, null, 2),
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                error instanceof Error
+                  ? error.message
+                  : "Failed to retrieve project details.",
+            },
+          ],
+          isError: true,
+        };
+      }
     },
   );
 
